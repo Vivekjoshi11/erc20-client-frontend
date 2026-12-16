@@ -1,12 +1,16 @@
-
-
-
 "use client";
 
 import { useState } from "react";
 import { getContract } from "../../lib/contract";
 import { ethers } from "ethers";
 import ConnectWallet from "../../components/ConnectWallet";
+import {
+  Button,
+  Field,
+  Notice,
+  PageShell,
+  Panel,
+} from "../../components/ui";
 
 export default function NTTRefundToAdmin() {
   const [signer, setSigner] = useState<ethers.JsonRpcSigner | null>(null);
@@ -27,33 +31,48 @@ export default function NTTRefundToAdmin() {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-black text-white flex items-center justify-center px-4">
-      <div className="w-full max-w-md bg-zinc-900 p-6 rounded-xl border border-zinc-700 shadow-md">
-        <h1 className="text-2xl font-bold text-center mb-6">↩️ NTT Refund to Admin</h1>
+  const isError = message.startsWith("❌");
 
+  return (
+    <PageShell
+      title="Refund to Admin"
+      badge={
+        <span className="rounded-full border border-orange-500/30 bg-orange-500/10 px-2.5 py-0.5 text-xs font-semibold text-orange-300">
+          NTT
+        </span>
+      }
+      subtitle="Return unused CTK from this NTT wallet back to the admin."
+    >
+      <Panel className="mx-auto max-w-md">
         <ConnectWallet onConnect={setSigner} />
 
-        <input
-          type="number"
-          placeholder="Amount to refund"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          className="w-full bg-zinc-800 text-white p-3 rounded border border-zinc-600 focus:outline-none focus:ring-2 focus:ring-blue-500 mt-6"
-        />
+        <div className="mt-6 grid gap-4">
+          <Field
+            label="Amount to refund (CTK)"
+            type="number"
+            min="0"
+            step="any"
+            placeholder="0.0"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
 
-        <button
-          onClick={handleRefund}
-          disabled={!amount}
-          className="mt-4 w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-4 rounded transition disabled:opacity-50"
-        >
-          Refund
-        </button>
+          <Button
+            variant="secondary"
+            onClick={handleRefund}
+            disabled={!amount}
+            className="w-full"
+          >
+            Refund to admin
+          </Button>
 
-        {message && (
-          <p className="text-sm text-center mt-4 text-gray-300">{message}</p>
-        )}
-      </div>
-    </div>
+          {message && (
+            <Notice tone={isError ? "error" : "success"}>
+              {message.replace(/^[✅❌]\s*/, "")}
+            </Notice>
+          )}
+        </div>
+      </Panel>
+    </PageShell>
   );
 }

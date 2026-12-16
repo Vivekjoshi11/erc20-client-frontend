@@ -1,10 +1,16 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { getContract } from "../../lib/contract";
 import { ethers } from "ethers";
 import ConnectWallet from "../../components/ConnectWallet";
+import {
+  Button,
+  Field,
+  Notice,
+  PageShell,
+  Panel,
+} from "../../components/ui";
 
 export default function NTTPayToUser() {
   const [signer, setSigner] = useState<ethers.JsonRpcSigner | null>(null);
@@ -30,43 +36,54 @@ export default function NTTPayToUser() {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-black text-white flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-xl bg-zinc-900 border border-zinc-700 rounded-xl p-6 shadow-md">
-        <h1 className="text-3xl font-bold text-center mb-6">💸 NTT Pay to User</h1>
+  const isError = message.startsWith("❌");
 
+  return (
+    <PageShell
+      title="Pay a User"
+      badge={
+        <span className="rounded-full border border-green-500/30 bg-green-500/10 px-2.5 py-0.5 text-xs font-semibold text-green-300">
+          NTT
+        </span>
+      }
+      subtitle="Send CTK from this NTT wallet to a user's wallet."
+    >
+      <Panel className="mx-auto max-w-xl">
         <ConnectWallet onConnect={setSigner} />
 
-        <div className="grid gap-4 mt-6">
-          <input
+        <div className="mt-6 grid gap-4">
+          <Field
+            label="Recipient wallet"
             type="text"
-            placeholder="User Wallet Address"
+            placeholder="0x..."
             value={recipient}
             onChange={(e) => setRecipient(e.target.value)}
-            className="bg-zinc-800 text-white p-3 rounded border border-zinc-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
-          <input
+          <Field
+            label="Amount (CTK)"
             type="number"
-            placeholder="Amount to Send"
+            min="0"
+            step="any"
+            placeholder="0.0"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            className="bg-zinc-800 text-white p-3 rounded border border-zinc-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
-          <button
+
+          <Button
             onClick={handleSend}
             disabled={!recipient || !amount}
-            className="bg-blue-600 text-white font-semibold py-3 px-6 rounded hover:bg-blue-700 transition disabled:opacity-50"
+            className="w-full"
           >
-            Send Tokens
-          </button>
+            Send tokens
+          </Button>
 
           {message && (
-            <p className="text-sm mt-2 text-center text-gray-300">
-              {message}
-            </p>
+            <Notice tone={isError ? "error" : "success"}>
+              {message.replace(/^[✅❌]\s*/, "")}
+            </Notice>
           )}
         </div>
-      </div>
-    </div>
+      </Panel>
+    </PageShell>
   );
 }

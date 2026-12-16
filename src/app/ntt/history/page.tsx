@@ -1,9 +1,18 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import { getContract } from "../../lib/contract";
 import { ethers } from "ethers";
+import {
+  Button,
+  Notice,
+  PageShell,
+  Panel,
+  SectionTitle,
+  Stat,
+  TxBadge,
+  shortAddr,
+} from "../../components/ui";
 
 interface Tx {
   txType: string;
@@ -23,9 +32,8 @@ export default function NTTTransactionHistory() {
   const [sentToUsers, setSentToUsers] = useState<bigint>(BigInt(0));
   const [sentToAdmin, setSentToAdmin] = useState<bigint>(BigInt(0));
   const [revoked, setRevoked] = useState<bigint>(BigInt(0));
-  const [visibleCount, setVisibleCount] = useState(2);
+  const [visibleCount, setVisibleCount] = useState(5);
   const [loading, setLoading] = useState(true);
-  
 
   useEffect(() => {
     const fetchTx = async () => {
@@ -38,7 +46,9 @@ export default function NTTTransactionHistory() {
         const contract = getContract(signer);
         const allNTTs: string[] = await contract.getAllNTTs();
 
-        const isValidNTT = allNTTs.map((a) => a.toLowerCase()).includes(wallet.toLowerCase());
+        const isValidNTT = allNTTs
+          .map((a) => a.toLowerCase())
+          .includes(wallet.toLowerCase());
         setIsNTT(isValidNTT);
 
         if (!isValidNTT) {
@@ -63,7 +73,10 @@ export default function NTTTransactionHistory() {
           const to = tx.to.toLowerCase();
           const type = tx.txType.toLowerCase();
 
-          if ((type.includes("usertontt") || type.includes("admintontt")) && to === wallet.toLowerCase()) {
+          if (
+            (type.includes("usertontt") || type.includes("admintontt")) &&
+            to === wallet.toLowerCase()
+          ) {
             totalReceived += BigInt(tx.amount);
           }
 
@@ -119,70 +132,137 @@ export default function NTTTransactionHistory() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   if (loading) {
-    return <div className="min-h-screen bg-black text-white flex items-center justify-center">Loading...</div>;
+    return (
+      <PageShell title="Transaction History" subtitle="Reading on-chain data...">
+        <Panel className="flex items-center justify-center py-20">
+          <span className="h-7 w-7 animate-spin rounded-full border-2 border-border border-t-accent" />
+        </Panel>
+      </PageShell>
+    );
   }
 
   if (!isNTT) {
-    return <div className="min-h-screen bg-black text-red-500 flex items-center justify-center">❌ Access Denied: You are not a registered NTT.</div>;
+    return (
+      <PageShell
+        title="Transaction History"
+        subtitle="Connect the NTT wallet you registered to view its history."
+      >
+        <Notice tone="error">
+          Access denied — this wallet is not a registered NTT.
+        </Notice>
+      </PageShell>
+    );
   }
 
   return (
-    <div className="min-h-screen bg-black text-white py-10 px-4 flex justify-center">
-      <div className="w-full max-w-4xl">
-        <h1 className="text-3xl font-bold text-center mb-1">📜 NTT Transaction History</h1>
-        <p className="text-center text-zinc-400 mb-4">NTT Wallet: {nttAddress}</p>
+    <PageShell
+      title="NTT Transaction History"
+      badge={
+        <span className="rounded-full border border-green-500/30 bg-green-500/10 px-2.5 py-0.5 text-xs font-semibold text-green-300">
+          NTT
+        </span>
+      }
+      subtitle={
+        <span>
+          Wallet{" "}
+          <span className="font-mono text-foreground">{nttAddress}</span>
+        </span>
+      }
+      actions={
+        <Button variant="secondary" onClick={exportToCSV}>
+          Export CSV
+        </Button>
+      }
+    >
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <Stat label="NTT Name" value={nttName} />
+        <Stat
+          label="Received"
+          value={`${ethers.formatUnits(received, 18)} CTK`}
+          tone="blue"
+        />
+        <Stat
+          label="To Users"
+          value={`${ethers.formatUnits(sentToUsers, 18)} CTK`}
+          tone="purple"
+        />
+        <Stat
+          label="To Admin"
+          value={`${ethers.formatUnits(sentToAdmin, 18)} CTK`}
+          tone="orange"
+        />
+        <Stat
+          label="Final Balance"
+          value={`${ethers.formatUnits(finalBalance, 18)} CTK`}
+          tone="green"
+        />
+      </div>
 
-
-        <div className="bg-zinc-900 border border-zinc-700 p-6 rounded-xl mb-6 text-sm">
-          <p><strong>NTT Name:</strong> {nttName}</p>
-          <p><strong>Total Received:</strong> {ethers.formatUnits(received, 18)} CTK</p>
-          <p><strong>Total Sent:</strong> {ethers.formatUnits(sentToUsers + sentToAdmin, 18)} CTK</p>
-          <p className="ml-4 text-sm text-gray-400">↳ To Users: {ethers.formatUnits(sentToUsers, 18)} CTK</p>
-          <p className="ml-4 text-sm text-gray-400">↳ To Admin: {ethers.formatUnits(sentToAdmin, 18)} CTK</p>
-          <p className="ml-6 text-sm text-orange-400">🔁 Revoked Back to Admin: {ethers.formatUnits(revoked, 18)} CTK</p>
-          <p className="text-green-400 mt-4 text-lg">
-            <strong>Final Balance:</strong> {ethers.formatUnits(finalBalance, 18)} CTK
-          </p>
-          <button onClick={exportToCSV} className="mt-4 bg-blue-600 px-4 py-2 rounded hover:bg-blue-700">
-            Export to CSV
-          </button>
+      {revoked > BigInt(0) && (
+        <div className="mb-6">
+          <Notice tone="info">
+            Revoked back to admin:{" "}
+            <strong>{ethers.formatUnits(revoked, 18)} CTK</strong>
+          </Notice>
         </div>
+      )}
+
+      <Panel>
+        <SectionTitle hint={`${txs.length} total`}>Transactions</SectionTitle>
 
         {txs.length === 0 ? (
-          <p className="text-center text-gray-500">No transactions found.</p>
+          <p className="py-12 text-center text-muted-foreground">
+            No transactions yet.
+          </p>
         ) : (
           <>
-            <ul className="space-y-4">
+            <ul className="divide-y divide-border">
               {txs.slice(0, visibleCount).map((tx, idx) => (
                 <li
                   key={idx}
-                  className="bg-zinc-900 p-4 rounded-xl shadow border border-zinc-700"
+                  className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div className="mb-1"><strong>Type:</strong> {tx.txType}</div>
-                  <div className="mb-1"><strong>From:</strong> {tx.from}</div>
-                  <div className="mb-1"><strong>To:</strong> {tx.to}</div>
-                  <div className="mb-1"><strong>Amount:</strong> {ethers.formatUnits(tx.amount, 18)} CTK</div>
-                  <div className="mb-1"><strong>Time:</strong> {new Date(Number(tx.timestamp) * 1000).toLocaleString()}</div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <TxBadge type={tx.txType} />
+                    <span className="text-sm text-muted-foreground">
+                      <span className="font-mono text-foreground">
+                        {shortAddr(tx.from)}
+                      </span>
+                      <span className="mx-1">&rarr;</span>
+                      <span className="font-mono text-foreground">
+                        {shortAddr(tx.to)}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 text-sm sm:justify-end">
+                    <span className="font-semibold text-accent">
+                      {ethers.formatUnits(tx.amount, 18)} CTK
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {new Date(Number(tx.timestamp) * 1000).toLocaleString()}
+                    </span>
+                  </div>
                 </li>
               ))}
             </ul>
 
             {visibleCount < txs.length && (
-              <div className="text-center mt-6">
-                <button
-                  onClick={() => setVisibleCount((prev) => prev + 5)}
-                  className="bg-gray-700 px-4 py-2 rounded hover:bg-gray-600"
+              <div className="mt-6 text-center">
+                <Button
+                  variant="secondary"
+                  onClick={() => setVisibleCount((prev) => prev + 10)}
                 >
-                  Show More
-                </button>
+                  Show more
+                </Button>
               </div>
             )}
           </>
         )}
-      </div>
-    </div>
+      </Panel>
+    </PageShell>
   );
 }

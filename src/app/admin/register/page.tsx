@@ -2,9 +2,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { getContract } from "../../lib/contract";
 import { ethers } from "ethers";
 import ConnectWallet from "../../components/ConnectWallet";
+import {
+  Button,
+  Field,
+  Notice,
+  PageShell,
+  Panel,
+  SectionTitle,
+  shortAddr,
+} from "../../components/ui";
 
 interface NTT {
   address: string;
@@ -22,6 +32,7 @@ export default function RegisterNTT() {
   const [ntts, setNtts] = useState<NTT[]>([]);
   const [loading, setLoading] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [message, setMessage] = useState("");
 
   const fetchNTTs = async () => {
     try {
@@ -62,6 +73,7 @@ export default function RegisterNTT() {
     if (!signer || !isAdmin) return;
     try {
       setLoading(true);
+      setMessage("");
       const contract = getContract(signer);
       const tx = await contract.registerNTT(
         name,
@@ -70,7 +82,7 @@ export default function RegisterNTT() {
         ethers.parseUnits(initial, 18)
       );
       await tx.wait();
-      alert("✅ NTT Registered");
+      setMessage("✅ NTT registered");
       setName("");
       setPhysicalAddress("");
       setWallet("");
@@ -78,7 +90,7 @@ export default function RegisterNTT() {
       fetchNTTs();
     } catch (err) {
       console.error("Registration failed:", err);
-      alert("❌ Registration failed");
+      setMessage("❌ Registration failed");
     } finally {
       setLoading(false);
     }
@@ -86,18 +98,24 @@ export default function RegisterNTT() {
 
   const handleDeleteNTT = async (nttAddress: string) => {
     if (!signer || !isAdmin) return;
-    if (!confirm("Are you sure you want to remove this NTT? Tokens will be returned to admin.")) return;
+    if (
+      !confirm(
+        "Are you sure you want to remove this NTT? Tokens will be returned to admin."
+      )
+    )
+      return;
 
     try {
       setLoading(true);
+      setMessage("");
       const contract = getContract(signer);
       const tx = await contract.removeNTT(nttAddress);
       await tx.wait();
-      alert("✅ NTT removed successfully");
+      setMessage("✅ NTT removed successfully");
       fetchNTTs();
     } catch (err) {
       console.error("Remove failed:", err);
-      alert("❌ Failed to remove NTT");
+      setMessage("❌ Failed to remove NTT");
     } finally {
       setLoading(false);
     }
@@ -113,83 +131,125 @@ export default function RegisterNTT() {
     }
   }, [signer]);
 
+  const isError = message.startsWith("❌");
+
   return (
-    <div className="min-h-screen bg-black text-white px-4 py-10 flex justify-center">
-      <div className="w-full max-w-3xl">
-        <h1 className="text-3xl font-bold mb-6 text-center">📋 Register NTT</h1>
+    <PageShell
+      title="Register NTT"
+      subtitle="Create new NTT wallets and manage the ones already on-chain."
+    >
+      <Panel>
         <ConnectWallet onConnect={setSigner} />
 
         {!isAdmin && signer && (
-          <p className="text-red-500 mt-4 text-center">
-            You are not authorized to register or remove NTTs.
-          </p>
-        )}
-
-        {isAdmin && (
-          <div className="grid grid-cols-1 gap-4 mt-6 bg-zinc-900 p-6 rounded-xl shadow-lg border border-zinc-700">
-            <input
-              placeholder="NTT Name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="bg-zinc-800 text-white p-2 rounded border border-zinc-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <input
-              placeholder="Physical Address"
-              value={physicalAddress}
-              onChange={(e) => setPhysicalAddress(e.target.value)}
-              className="bg-zinc-800 text-white p-2 rounded border border-zinc-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <input
-              placeholder="Wallet Address"
-              value={wallet}
-              onChange={(e) => setWallet(e.target.value)}
-              className="bg-zinc-800 text-white p-2 rounded border border-zinc-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <input
-              placeholder="Initial Tokens"
-              value={initial}
-              onChange={(e) => setInitial(e.target.value)}
-              className="bg-zinc-800 text-white p-2 rounded border border-zinc-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <button
-              onClick={handleRegister}
-              disabled={loading}
-              className="bg-blue-600 text-white py-2 px-4 rounded hover:bg-blue-700 transition disabled:opacity-50"
-            >
-              {loading ? "Processing..." : "Register"}
-            </button>
+          <div className="mt-4">
+            <Notice tone="error">
+              You are not authorized to register or remove NTTs.
+            </Notice>
           </div>
         )}
 
-        <h2 className="text-2xl font-semibold mt-10 mb-4 text-center">🏢 Registered NTTs</h2>
-        <div className="space-y-6">
-          {ntts.map((ntt) => (
-            <div
-              key={ntt.address}
-              className="bg-zinc-900 p-5 rounded-xl border border-zinc-700 shadow-md"
+        {isAdmin && (
+          <div className="mt-6 grid gap-4">
+            <Field
+              label="NTT name"
+              placeholder="e.g. Downtown Branch"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <Field
+              label="Physical address"
+              placeholder="Street, city"
+              value={physicalAddress}
+              onChange={(e) => setPhysicalAddress(e.target.value)}
+            />
+            <Field
+              label="Wallet address"
+              placeholder="0x..."
+              value={wallet}
+              onChange={(e) => setWallet(e.target.value)}
+            />
+            <Field
+              label="Initial tokens (CTK)"
+              type="number"
+              min="0"
+              step="any"
+              placeholder="0.0"
+              value={initial}
+              onChange={(e) => setInitial(e.target.value)}
+            />
+
+            <Button
+              onClick={handleRegister}
+              disabled={loading || !name || !wallet}
+              className="w-full"
             >
-              <p><strong>Name:</strong> {ntt.name}</p>
-              <p><strong>Wallet:</strong> {ntt.address}</p>
-              <p><strong>Address:</strong> {ntt.physicalAddress}</p>
-              <p><strong>Balance:</strong> {ntt.balance} CTK</p>
-              <a
-                href={`/history/${ntt.address}`}
-                className="text-blue-500 underline mt-2 inline-block"
-              >
-                View Transaction History
-              </a>
-              {isAdmin && (
-                <button
-                  onClick={() => handleDeleteNTT(ntt.address)}
-                  className="text-red-500 underline mt-2 block"
-                >
-                  Remove NTT
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
+              {loading ? "Processing..." : "Register NTT"}
+            </Button>
+
+            {message && (
+              <Notice tone={isError ? "error" : "success"}>
+                {message.replace(/^[✅❌]\s*/, "")}
+              </Notice>
+            )}
+          </div>
+        )}
+      </Panel>
+
+      <div className="mt-10">
+        <SectionTitle hint={`${ntts.length} registered`}>
+          Registered NTTs
+        </SectionTitle>
+
+        {ntts.length === 0 ? (
+          <Panel className="text-center text-muted-foreground">
+            No NTTs registered yet.
+          </Panel>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            {ntts.map((ntt) => (
+              <Panel key={ntt.address} className="flex flex-col">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h3 className="font-semibold text-accent">{ntt.name}</h3>
+                  <span className="rounded-full border border-green-500/30 bg-green-500/10 px-2 py-0.5 text-xs font-semibold text-green-300">
+                    {ntt.balance} CTK
+                  </span>
+                </div>
+                <dl className="space-y-1 text-sm text-muted-foreground">
+                  <div className="flex justify-between gap-3">
+                    <dt>Wallet</dt>
+                    <dd className="font-mono text-foreground">
+                      {shortAddr(ntt.address, 6)}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt>Address</dt>
+                    <dd className="truncate text-foreground">
+                      {ntt.physicalAddress}
+                    </dd>
+                  </div>
+                </dl>
+                <div className="mt-4 flex items-center gap-4">
+                  <Link
+                    href={`/history/${ntt.address}`}
+                    className="text-sm font-semibold text-accent hover:underline"
+                  >
+                    View history
+                  </Link>
+                  {isAdmin && (
+                    <button
+                      onClick={() => handleDeleteNTT(ntt.address)}
+                      className="ml-auto text-sm font-semibold text-red-400 hover:underline"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </Panel>
+            ))}
+          </div>
+        )}
       </div>
-    </div>
+    </PageShell>
   );
 }

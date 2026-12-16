@@ -1,9 +1,17 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { getContract } from "../../lib/contract";
 import { ethers } from "ethers";
+import {
+  Notice,
+  PageShell,
+  Panel,
+  SectionTitle,
+  Stat,
+  shortAddr,
+} from "../../components/ui";
 
 interface Tx {
   txType: string;
@@ -27,7 +35,8 @@ export default function AdminTransactionDashboard() {
 
   const [mintedTotal, setMintedTotal] = useState<bigint>(BigInt(0));
   const [revokedTotal, setRevokedTotal] = useState<bigint>(BigInt(0));
-    const [ntts, setNtts] = useState<NTT[]>([]);
+  const [ntts, setNtts] = useState<NTT[]>([]);
+  const [message, setMessage] = useState("");
 
   useEffect(() => {
     const fetchData = async () => {
@@ -56,7 +65,9 @@ export default function AdminTransactionDashboard() {
           allTxs.push(...nttTxs);
         }
 
-        const sortedTxs = allTxs.sort((a, b) => Number(b.timestamp) - Number(a.timestamp));
+        const sortedTxs = allTxs.sort(
+          (a, b) => Number(b.timestamp) - Number(a.timestamp)
+        );
 
         let minted = BigInt(0);
         let revoked = BigInt(0);
@@ -84,6 +95,7 @@ export default function AdminTransactionDashboard() {
 
     fetchData();
   }, []);
+
   const fetchNTTs = async () => {
     try {
       const provider = new ethers.BrowserProvider(window.ethereum);
@@ -105,86 +117,145 @@ export default function AdminTransactionDashboard() {
       console.error("Error fetching NTTs:", error);
     }
   };
+
   const handleDeleteNTT = async (nttAddress: string) => {
     if (!signer || !isAdmin) return;
-    if (!confirm("Are you sure you want to remove this NTT? Tokens will be returned to admin.")) return;
+    if (
+      !confirm(
+        "Are you sure you want to remove this NTT? Tokens will be returned to admin."
+      )
+    )
+      return;
 
     try {
       setLoading(true);
+      setMessage("");
       const contract = getContract(signer);
       const tx = await contract.removeNTT(nttAddress);
       await tx.wait();
-      alert("✅ NTT removed successfully");
+      setMessage("✅ NTT removed successfully");
       fetchNTTs();
     } catch (err) {
       console.error("Remove failed:", err);
-      alert("❌ Failed to remove NTT");
+      setMessage("❌ Failed to remove NTT");
     } finally {
       setLoading(false);
     }
   };
-    useEffect(() => {
+
+  useEffect(() => {
     fetchNTTs();
   }, []);
 
   if (loading) {
-    return <div className="min-h-screen bg-black text-white flex justify-center items-center">Loading...</div>;
+    return (
+      <PageShell title="Admin Dashboard" subtitle="Loading on-chain data...">
+        <Panel className="flex items-center justify-center py-20">
+          <span className="h-7 w-7 animate-spin rounded-full border-2 border-border border-t-accent" />
+        </Panel>
+      </PageShell>
+    );
   }
-  
 
   if (!isAdmin) {
     return (
-      <div className="min-h-screen bg-black text-red-500 flex items-center justify-center">
-        ❌ Access Denied: You are not an Admin.
-      </div>
+      <PageShell title="Admin Dashboard">
+        <Notice tone="error">
+          Access denied — you are not an Admin.
+        </Notice>
+      </PageShell>
     );
   }
 
   return (
-    <div className="min-h-screen bg-black text-white px-4 py-10 flex justify-center">
-      <div className="w-full max-w-5xl">
+    <PageShell
+      title="Admin Dashboard"
+      badge={
+        <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-2.5 py-0.5 text-xs font-semibold text-blue-300">
+          Admin
+        </span>
+      }
+      subtitle={
+        <span>
+          Wallet{" "}
+          <span className="font-mono text-foreground">{adminAddress}</span>
+        </span>
+      }
+    >
+      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Stat
+          label="Tokens minted to NTTs"
+          value={`${ethers.formatUnits(mintedTotal, 18)} CTK`}
+          tone="blue"
+        />
+        <Stat
+          label="Tokens revoked from NTTs"
+          value={`${ethers.formatUnits(revokedTotal, 18)} CTK`}
+          tone="orange"
+        />
+        <Stat label="Registered NTTs" value={ntts.length} tone="green" />
+      </div>
 
-       <h1 className="text-3xl font-bold mb-2 text-center">🧮 Admin Dashboard - Token and history</h1>
-<p className="text-center text-zinc-400 mb-6">Admin Wallet Address: {adminAddress}</p>
-
-        <div className="bg-zinc-900 p-6 rounded-xl mb-8 border border-zinc-700">
-          
-          <p className="mb-2"><strong>Total Tokens Minted to NTTs:</strong> {ethers.formatUnits(mintedTotal, 18)} CTK</p>
-          <p><strong>Total Tokens Revoked from NTTs:</strong> {ethers.formatUnits(revokedTotal, 18)} CTK</p>
+      {message && (
+        <div className="mb-6">
+          <Notice tone={message.startsWith("❌") ? "error" : "success"}>
+            {message.replace(/^[✅❌]\s*/, "")}
+          </Notice>
         </div>
+      )}
 
-        <h2 className="text-2xl font-semibold mb-4 text-center">📜 All NTT detail and it Transaction History</h2>
+      <SectionTitle hint={`${ntts.length} registered`}>
+        NTTs and balances
+      </SectionTitle>
 
-       
-        <div className="space-y-6">
+      {ntts.length === 0 ? (
+        <Panel className="text-center text-muted-foreground">
+          No NTTs registered yet.
+        </Panel>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
           {ntts.map((ntt) => (
-            <div
-              key={ntt.address}
-              className="bg-zinc-900 p-5 rounded-xl border border-zinc-700 shadow-md"
-            >
-              <p><strong>Name:</strong> {ntt.name}</p>
-              <p><strong>Wallet:</strong> {ntt.address}</p>
-              <p><strong>Address:</strong> {ntt.physicalAddress}</p>
-              <p><strong>Balance:</strong> {ntt.balance} CTK</p>
-              <a
-                href={`/history/${ntt.address}`}
-                className="text-blue-500 underline mt-2 inline-block"
-              >
-                View Transaction History
-              </a>
-              {isAdmin && (
-                <button
-                  onClick={() => handleDeleteNTT(ntt.address)}
-                  className="text-red-500 underline mt-2 block"
+            <Panel key={ntt.address} className="flex flex-col">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <h3 className="font-semibold text-accent">{ntt.name}</h3>
+                <span className="rounded-full border border-green-500/30 bg-green-500/10 px-2 py-0.5 text-xs font-semibold text-green-300">
+                  {ntt.balance} CTK
+                </span>
+              </div>
+              <dl className="space-y-1 text-sm text-muted-foreground">
+                <div className="flex justify-between gap-3">
+                  <dt>Wallet</dt>
+                  <dd className="font-mono text-foreground">
+                    {shortAddr(ntt.address, 6)}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt>Address</dt>
+                  <dd className="truncate text-foreground">
+                    {ntt.physicalAddress}
+                  </dd>
+                </div>
+              </dl>
+              <div className="mt-4 flex items-center gap-4">
+                <Link
+                  href={`/history/${ntt.address}`}
+                  className="text-sm font-semibold text-accent hover:underline"
                 >
-                  Remove NTT
-                </button>
-              )}
-            </div>
+                  View history
+                </Link>
+                {isAdmin && (
+                  <button
+                    onClick={() => handleDeleteNTT(ntt.address)}
+                    className="ml-auto text-sm font-semibold text-red-400 hover:underline"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            </Panel>
           ))}
         </div>
-      </div>
-    </div>
+      )}
+    </PageShell>
   );
 }
-
