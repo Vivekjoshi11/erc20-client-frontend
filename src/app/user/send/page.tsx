@@ -4,6 +4,15 @@ import { useCallback, useEffect, useState } from "react";
 import { getContract } from "../../lib/contract";
 import { ethers } from "ethers";
 import ConnectWallet from "../../components/ConnectWallet";
+import {
+  Button,
+  Field,
+  Notice,
+  PageShell,
+  Panel,
+  SectionTitle,
+  shortAddr,
+} from "../../components/ui";
 
 interface NTT {
   address: string;
@@ -18,7 +27,9 @@ export default function UserPayToNTT() {
   const [selected, setSelected] = useState<string>("");
   const [amount, setAmount] = useState("");
   const [loading, setLoading] = useState(true);
-  const [roleAllowed, setRoleAllowed] = useState<boolean | null>(null); // null means "not checked yet"
+  const [roleAllowed, setRoleAllowed] = useState<boolean | null>(null);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const fetchNTTs = async () => {
     try {
@@ -44,36 +55,39 @@ export default function UserPayToNTT() {
 
   const handlePay = async () => {
     if (!signer || !selected || !amount) return;
-    const contract = getContract(signer);
-    const tx = await contract.userPayToNTT(
-      selected,
-      ethers.parseUnits(amount, 18)
-    );
-    await tx.wait();
-    alert("✅ Payment successful!");
-    fetchNTTs();
+    try {
+      setBusy(true);
+      setMessage("");
+      const contract = getContract(signer);
+      const tx = await contract.userPayToNTT(
+        selected,
+        ethers.parseUnits(amount, 18)
+      );
+      await tx.wait();
+      setMessage("✅ Payment successful!");
+      setAmount("");
+      fetchNTTs();
+    } catch (err) {
+      console.error(err);
+      setMessage("❌ Payment failed. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const checkRole = useCallback(async (signer: ethers.JsonRpcSigner) => {
     try {
       const contract = getContract(signer);
       const address = await signer.getAddress();
-
-      const ADMIN_ROLE = ethers.keccak256(ethers.toUtf8Bytes("ADMIN_ROLE"));
-      const USER_ROLE = ethers.keccak256(ethers.toUtf8Bytes("USER_ROLE"));
       const NTT_ROLE = ethers.keccak256(ethers.toUtf8Bytes("NTT_ROLE"));
 
-      const isAdmin = await contract.hasRole(ADMIN_ROLE, address);
-      const isUser = await contract.hasRole(USER_ROLE, address);
       const isNTT = await contract.hasRole(NTT_ROLE, address);
 
-      if (isAdmin || isUser) {
-        setRoleAllowed(true);
-        fetchNTTs();
-      } else if (isNTT) {
+      if (isNTT) {
         setRoleAllowed(false);
       } else {
-        setRoleAllowed(false);
+        setRoleAllowed(true);
+        fetchNTTs();
       }
     } catch (err) {
       console.error("Failed to check role:", err);
@@ -89,92 +103,123 @@ export default function UserPayToNTT() {
     }
   }, [signer, checkRole]);
 
-  // Render logic
   if (loading || roleAllowed === null) {
     return (
-      <div className="min-h-screen flex justify-center items-center">
-        <div className="text-center">
-          <div className="animate-pulse text-muted-foreground mb-4">Connecting Wallet...</div>
+      <PageShell title="Pay an NTT" subtitle="Connect your wallet to continue.">
+        <Panel className="mx-auto max-w-md text-center">
+          <p className="mb-4 animate-pulse text-muted-foreground">
+            Connecting wallet...
+          </p>
           <ConnectWallet onConnect={setSigner} />
-        </div>
-      </div>
+        </Panel>
+      </PageShell>
     );
   }
 
   if (!roleAllowed) {
     return (
-      <div className="min-h-screen flex justify-center items-center">
-        <div className="bg-card p-8 rounded-xl shadow-lg border border-border text-center">
-          <div className="text-red-400 text-xl mb-2">❌ Access Denied</div>
-          <p className="text-muted-foreground">Only Users or Admins can access this page.</p>
-        </div>
-      </div>
+      <PageShell title="Pay an NTT">
+        <Notice tone="error">
+          Access denied — only Users or Admins can pay an NTT.
+        </Notice>
+      </PageShell>
     );
   }
 
+  const isError = message.startsWith("❌");
+
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-4 py-10">
-      <div className="bg-card w-full max-w-2xl rounded-xl shadow-lg p-8 border border-border mb-8">
-        <h1 className="text-3xl font-bold mb-6 text-center bg-gradient-to-r from-blue-400 to-purple-600 bg-clip-text text-transparent">
-          Pay to Registered NTT
-        </h1>
+    <PageShell
+      title="Pay an NTT"
+      subtitle="Choose a registered NTT and send CTK to it."
+    >
+      <Panel className="mx-auto mb-8 max-w-2xl">
         <ConnectWallet onConnect={setSigner} />
 
-        <div className="mt-6 space-y-6">
+        <div className="mt-6 space-y-5">
           <div>
-            <label className="block text-sm font-semibold text-accent mb-2">Select NTT</label>
+            <label className="mb-2 block text-sm font-medium text-muted-foreground">
+              Select NTT
+            </label>
             <select
-              className="w-full bg-muted border border-border text-foreground p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-accent transition"
+              className="w-full rounded-lg border border-border bg-muted px-3 py-2.5 text-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
               value={selected}
               onChange={(e) => setSelected(e.target.value)}
             >
               <option value="">-- Select NTT --</option>
               {ntts.map((ntt) => (
                 <option key={ntt.address} value={ntt.address}>
-                  {ntt.name} ({ntt.address.slice(0, 6)}...)
+                  {ntt.name} ({shortAddr(ntt.address, 4)})
                 </option>
               ))}
             </select>
           </div>
 
-          <div>
-            <label className="block text-sm font-semibold text-accent mb-2">Amount (CTK)</label>
-            <input
-              type="number"
-              placeholder="Enter amount"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              className="w-full bg-muted border border-border text-foreground p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-accent transition"
-            />
-          </div>
+          <Field
+            label="Amount (CTK)"
+            type="number"
+            min="0"
+            step="any"
+            placeholder="Enter amount"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
 
-          <button
+          <Button
             onClick={handlePay}
-            className="w-full bg-accent text-accent-foreground font-semibold px-4 py-3 rounded-xl hover:bg-accent/80 transition-all duration-200 hover:shadow-lg hover:scale-105"
+            disabled={!selected || !amount || busy}
+            className="w-full"
           >
-            Pay NTT
-          </button>
-        </div>
-      </div>
+            {busy ? "Processing..." : "Pay NTT"}
+          </Button>
 
-      <div className="w-full max-w-2xl">
-        <h2 className="text-2xl font-semibold mb-6 text-center">Registered NTTs</h2>
+          {message && (
+            <Notice tone={isError ? "error" : "success"}>
+              {message.replace(/^[✅❌]\s*/, "")}
+            </Notice>
+          )}
+        </div>
+      </Panel>
+
+      <SectionTitle hint={`${ntts.length} registered`}>
+        Registered NTTs
+      </SectionTitle>
+
+      {ntts.length === 0 ? (
+        <Panel className="text-center text-muted-foreground">
+          No NTTs registered yet.
+        </Panel>
+      ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {ntts.map((ntt) => (
             <div
               key={ntt.address}
-              className="bg-card border border-border rounded-xl p-6 shadow-lg hover:shadow-xl transition-shadow duration-200"
+              className="rounded-2xl border border-border bg-card p-5 shadow-lg transition hover:border-accent/60"
             >
-              <h3 className="font-semibold text-accent mb-2">{ntt.name}</h3>
-              <div className="space-y-1 text-sm">
-                <p><span className="font-medium">Wallet:</span> {ntt.address.slice(0, 10)}...</p>
-                <p><span className="font-medium">Physical:</span> {ntt.physicalAddress}</p>
-                <p><span className="font-medium">Balance:</span> {ntt.balance} CTK</p>
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <h3 className="font-semibold text-accent">{ntt.name}</h3>
+                <span className="rounded-full border border-green-500/30 bg-green-500/10 px-2 py-0.5 text-xs font-semibold text-green-300">
+                  {ntt.balance} CTK
+                </span>
               </div>
+              <dl className="space-y-1 text-sm text-muted-foreground">
+                <div className="flex justify-between gap-3">
+                  <dt>Wallet</dt>
+                  <dd className="font-mono text-foreground">
+                    {shortAddr(ntt.address, 6)}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt>Physical</dt>
+                  <dd className="truncate text-foreground">
+                    {ntt.physicalAddress}
+                  </dd>
+                </div>
+              </dl>
             </div>
           ))}
         </div>
-      </div>
-    </div>
+      )}
+    </PageShell>
   );
 }

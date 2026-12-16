@@ -1,8 +1,6 @@
-/* eslint-disable @next/next/no-html-link-for-pages */
-// app/about/page.tsx
 'use client';
 
-// import Link from 'next/link';
+import Link from 'next/link';
 
 export default function About() {
   return (
@@ -158,9 +156,9 @@ export default function About() {
         </div>
 
         <div className="text-center mt-10">
-          <a href="/" className="inline-block bg-accent text-accent-foreground font-semibold py-3 px-6 rounded-xl shadow-lg hover:bg-accent/80 transition-all duration-200 hover:shadow-xl hover:scale-105">
+          <Link href="/" className="inline-block bg-accent text-accent-foreground font-semibold py-3 px-6 rounded-xl shadow-lg hover:bg-accent/80 transition-all duration-200 hover:shadow-xl hover:scale-105">
             Back to Home
-          </a>
+          </Link>
         </div>
       </div>
     </div>
